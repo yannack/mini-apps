@@ -200,11 +200,14 @@
           </label>
         </div>
 
-        <div class="setting-block danger-block">
-          <button id="btn-reset-progress" type="button" class="btn-danger-outline">
-            🗑 Réinitialiser tous les progrès
-          </button>
-        </div>
+        <details id="settings-parent-zone" class="parent-zone">
+          <summary class="parent-zone-summary">··· Zone parent</summary>
+          <div class="parent-zone-body">
+            <button id="btn-reset-progress" type="button" class="btn-danger-outline">
+              🗑 Réinitialiser les statistiques
+            </button>
+          </div>
+        </details>
       </div>
     </div>
   </div>
@@ -235,6 +238,15 @@
           </div>
           <div id="mastery-matrix" class="mastery-matrix"></div>
         </div>
+
+        <details id="stats-parent-zone" class="parent-zone">
+          <summary class="parent-zone-summary">··· Zone parent</summary>
+          <div class="parent-zone-body">
+            <button id="btn-stats-reset-progress" type="button" class="btn-danger-outline">
+              🗑 Réinitialiser les statistiques
+            </button>
+          </div>
+        </details>
       </div>
     </div>
   </div>

@@ -107,13 +107,16 @@ function initApp() {
     tablesGrid: document.getElementById('setting-tables-grid'),
     selectAllTablesBtn: document.getElementById('btn-tables-all'),
     soundToggle: document.getElementById('setting-sound-toggle'),
+    settingsParentZone: document.getElementById('settings-parent-zone'),
     resetProgressBtn: document.getElementById('btn-reset-progress'),
 
     statsModal: document.getElementById('modal-stats'),
     closeStatsBtn: document.getElementById('btn-close-stats'),
     statsSummary: document.getElementById('stats-summary'),
     weakList: document.getElementById('stats-weak-list'),
-    masteryMatrix: document.getElementById('mastery-matrix')
+    masteryMatrix: document.getElementById('mastery-matrix'),
+    statsParentZone: document.getElementById('stats-parent-zone'),
+    statsResetProgressBtn: document.getElementById('btn-stats-reset-progress')
   };
 
   function persistProgressFromSnapshot(snap) {
@@ -448,9 +451,34 @@ function initApp() {
       el.tablesGrid.appendChild(btn);
     }
 
+    disarmResetButtons();
+    el.settingsParentZone.open = false;
+  }
+
+  function disarmResetButtons() {
     resetConfirmArmed = false;
-    el.resetProgressBtn.textContent = '🗑 Réinitialiser tous les progrès';
-    el.resetProgressBtn.classList.remove('armed');
+    for (const btn of [el.resetProgressBtn, el.statsResetProgressBtn]) {
+      btn.textContent = '🗑 Réinitialiser les statistiques';
+      btn.classList.remove('armed');
+    }
+  }
+
+  function handleResetClick(btn) {
+    if (!resetConfirmArmed) {
+      resetConfirmArmed = true;
+      btn.textContent = '⚠️ Toucher encore pour confirmer';
+      btn.classList.add('armed');
+      return;
+    }
+    resetProgress(storage);
+    progress = loadProgress(storage);
+    disarmResetButtons();
+    el.settingsParentZone.open = false;
+    el.statsParentZone.open = false;
+    renderStatsModal();
+    renderSettingsModal();
+    buildNewSession();
+    showToast('Statistiques réinitialisées !', 'good');
   }
 
   // Stats / Mastery Matrix Modal Rendering
@@ -522,6 +550,8 @@ function initApp() {
       }
     }
     el.masteryMatrix.innerHTML = html;
+    disarmResetButtons();
+    el.statsParentZone.open = false;
   }
 
   function openModal(modalEl, renderFn) {
@@ -669,19 +699,8 @@ function initApp() {
     settings = saveSettings(storage, { ...settings, soundEnabled: el.soundToggle.checked });
   });
 
-  el.resetProgressBtn.addEventListener('click', () => {
-    if (!resetConfirmArmed) {
-      resetConfirmArmed = true;
-      el.resetProgressBtn.textContent = '⚠️ Toucher encore pour confirmer';
-      el.resetProgressBtn.classList.add('armed');
-      return;
-    }
-    resetProgress(storage);
-    progress = loadProgress(storage);
-    renderSettingsModal();
-    buildNewSession();
-    showToast('Progrès réinitialisés !', 'good');
-  });
+  el.resetProgressBtn.addEventListener('click', () => handleResetClick(el.resetProgressBtn));
+  el.statsResetProgressBtn.addEventListener('click', () => handleResetClick(el.statsResetProgressBtn));
 
   // Stats modal
   el.openStatsBtn.addEventListener('click', () => openModal(el.statsModal, renderStatsModal));
