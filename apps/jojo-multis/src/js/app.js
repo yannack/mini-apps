@@ -1,9 +1,18 @@
 import { ALL_TABLES } from './deck.js';
 import { CHALLENGE_DURATION_MS } from './timer.js';
+import {
+  appendDigit,
+  backspaceDigit,
+  evaluateKeypadInput,
+  submitKeypadInput
+} from './keypad.js';
+import { getAllTableMasteries, detectNewlyStarredTables } from './mastery.js';
 import { createSession } from './session.js';
 import {
   loadSettings,
   saveSettings,
+  loadSoloSettings,
+  saveSoloSettings,
   loadProgress,
   saveProgress,
   resetProgress
@@ -30,27 +39,43 @@ function formatSecondsFr(ms, decimals = 1) {
   return `${sec.toFixed(decimals).replace('.', ',')} s`;
 }
 
+function cloneStatsSnapshot(stats) {
+  const out = {};
+  if (!stats) return out;
+  for (const [k, v] of Object.entries(stats)) {
+    out[k] = { ...v };
+  }
+  return out;
+}
+
 function initApp() {
   const storage = window.localStorage;
   let settings = loadSettings(storage);
+  let soloSettings = loadSoloSettings(storage);
   let progress = loadProgress(storage);
   let mode = 'training';
   let session = null;
   let rafId = null;
   let peekedCardId = null;
+  let soloBuffer = '';
   let toastTimeout = null;
+  let globalConfettiTimeout = null;
   let resetConfirmArmed = false;
   let lastRenderedCardKey = null;
   let pendingUpdateReload = false;
   let deferredInstallPrompt = null;
-  const isIosDevice = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+  const isIosDevice =
+    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   let activeInstallTab = isIosDevice ? 'ios' : 'android';
 
   // DOM Elements
   const el = {
+    globalConfetti: document.getElementById('global-confetti'),
     modeTrainingBtn: document.getElementById('mode-training'),
     modeChallengeBtn: document.getElementById('mode-challenge'),
+    styleAdultBtn: document.getElementById('style-adult'),
+    styleSoloBtn: document.getElementById('style-solo'),
     toggleAnswerBtn: document.getElementById('btn-toggle-answer'),
     toggleAnswerIcon: document.getElementById('toggle-answer-icon'),
     toggleAnswerLabel: document.getElementById('toggle-answer-label'),
@@ -62,18 +87,23 @@ function initApp() {
     streakBadge: document.getElementById('streak-badge'),
     weakBadge: document.getElementById('weak-badge'),
     pauseBtn: document.getElementById('btn-pause'),
+    stopBtn: document.getElementById('btn-stop'),
 
     challengeBanner: document.getElementById('challenge-banner'),
     challengeTimeText: document.getElementById('challenge-time-text'),
     challengeBarFill: document.getElementById('challenge-bar-fill'),
     challengeCountText: document.getElementById('challenge-count-text'),
+    stopChallengeBtn: document.getElementById('btn-stop-challenge'),
 
     toast: document.getElementById('feedback-toast'),
 
     // Views inside stage
     idleView: document.getElementById('view-idle'),
+    idleMascot: document.getElementById('idle-mascot'),
     idleTitle: document.getElementById('idle-title'),
     idleDesc: document.getElementById('idle-desc'),
+    idleStarsLabel: document.getElementById('idle-stars-label'),
+    idleStarsBadges: document.getElementById('idle-stars-badges'),
     idleMeta: document.getElementById('idle-meta'),
     startBtn: document.getElementById('btn-start'),
 
@@ -84,14 +114,24 @@ function initApp() {
     factorA: document.getElementById('factor-a'),
     factorB: document.getElementById('factor-b'),
     answerPill: document.getElementById('answer-pill'),
-    timeoutOverlay: document.getElementById('timeout-overlay'),
-    timeoutAnswerText: document.getElementById('timeout-answer-text'),
+    soloInputBox: document.getElementById('solo-input-box'),
+    soloInputValue: document.getElementById('solo-input-value'),
+
+    feedbackOverlay: document.getElementById('feedback-overlay'),
+    feedbackOverlayBadge: document.getElementById('feedback-overlay-badge'),
+    feedbackOverlayTyped: document.getElementById('feedback-overlay-typed'),
+    feedbackOverlayAnswer: document.getElementById('feedback-overlay-answer'),
     nextCardBtn: document.getElementById('btn-next-card'),
+    stopOverlayBtn: document.getElementById('btn-stop-overlay'),
+
     pausedOverlay: document.getElementById('paused-overlay'),
     resumeBtn: document.getElementById('btn-resume'),
+    stopPausedBtn: document.getElementById('btn-stop-paused'),
+
     wrongBtn: document.getElementById('btn-wrong'),
     correctBtn: document.getElementById('btn-correct'),
     actionButtons: document.getElementById('action-buttons'),
+    soloKeypad: document.getElementById('solo-keypad'),
 
     resultView: document.getElementById('view-result'),
     resultEmoji: document.getElementById('result-emoji'),
@@ -114,10 +154,17 @@ function initApp() {
     installStepsIos: document.getElementById('install-steps-ios'),
     installStepsAndroid: document.getElementById('install-steps-android'),
     nativeInstallBtn: document.getElementById('btn-native-install'),
+
     timeSlider: document.getElementById('setting-time-slider'),
     timeValueLabel: document.getElementById('setting-time-value'),
     timeMinusBtn: document.getElementById('btn-time-minus'),
     timePlusBtn: document.getElementById('btn-time-plus'),
+
+    soloTimeSlider: document.getElementById('setting-solo-time-slider'),
+    soloTimeValueLabel: document.getElementById('setting-solo-time-value'),
+    soloTimeMinusBtn: document.getElementById('btn-solo-time-minus'),
+    soloTimePlusBtn: document.getElementById('btn-solo-time-plus'),
+
     tablesGrid: document.getElementById('setting-tables-grid'),
     selectAllTablesBtn: document.getElementById('btn-tables-all'),
     soundToggle: document.getElementById('setting-sound-toggle'),
@@ -127,13 +174,23 @@ function initApp() {
     statsModal: document.getElementById('modal-stats'),
     closeStatsBtn: document.getElementById('btn-close-stats'),
     statsSummary: document.getElementById('stats-summary'),
+    statsStarsGrid: document.getElementById('stats-stars-grid'),
     weakList: document.getElementById('stats-weak-list'),
     masteryMatrix: document.getElementById('mastery-matrix'),
     statsParentZone: document.getElementById('stats-parent-zone'),
     statsResetProgressBtn: document.getElementById('btn-stats-reset-progress')
   };
 
+  function isSoloMode() {
+    return soloSettings.playStyle === 'solo';
+  }
+
+  function activeTimeLimitMs() {
+    return isSoloMode() ? soloSettings.soloTimeLimitMs : settings.timeLimitMs;
+  }
+
   function persistProgressFromSnapshot(snap) {
+    const prevStats = cloneStatsSnapshot(progress.statsById);
     progress.statsById = snap.statsById;
     if (snap.status === 'challenge_won') {
       progress.challengeWins = (progress.challengeWins || 0) + 1;
@@ -150,6 +207,7 @@ function initApp() {
       }
     }
     progress = saveProgress(storage, progress);
+    return detectNewlyStarredTables(prevStats, progress.statsById);
   }
 
   function buildNewSession() {
@@ -161,38 +219,52 @@ function initApp() {
     session = createSession({
       mode,
       tables: settings.enabledTables,
-      timeLimitMs: settings.timeLimitMs,
+      timeLimitMs: activeTimeLimitMs(),
       challengeDurationMs: CHALLENGE_DURATION_MS,
+      pauseOnWrong: isSoloMode() && mode === 'training',
       initialStats: progress.statsById
     });
     peekedCardId = null;
+    soloBuffer = '';
     lastRenderedCardKey = null;
     clearConfetti();
     render(Date.now());
   }
 
-  function showToast(text, variant = 'good') {
+  function showToast(text, variant = 'good', durationMs = 1200) {
     if (toastTimeout) clearTimeout(toastTimeout);
     el.toast.textContent = text;
     el.toast.className = `feedback-toast visible ${variant}`;
     toastTimeout = setTimeout(() => {
       el.toast.classList.remove('visible');
-    }, 1150);
+    }, durationMs);
+  }
+
+  function spawnConfettiInto(container, count = 42, oneShot = false) {
+    container.innerHTML = '';
+    const colors = ['#facc15', '#4ade80', '#38bdf8', '#f472b6', '#fb923c', '#a78bfa'];
+    for (let i = 0; i < count; i++) {
+      const piece = document.createElement('span');
+      piece.className = `confetti-piece ${oneShot ? 'one-shot' : ''}`;
+      piece.style.left = `${Math.random() * 100}%`;
+      piece.style.backgroundColor = colors[i % colors.length];
+      piece.style.animationDelay = `${(Math.random() * 0.55).toFixed(2)}s`;
+      piece.style.animationDuration = `${(1.6 + Math.random() * 1.1).toFixed(2)}s`;
+      piece.style.transform = `rotate(${Math.floor(Math.random() * 360)}deg)`;
+      container.appendChild(piece);
+    }
   }
 
   function launchConfetti() {
-    clearConfetti();
-    const colors = ['#facc15', '#4ade80', '#38bdf8', '#f472b6', '#fb923c', '#a78bfa'];
-    for (let i = 0; i < 42; i++) {
-      const piece = document.createElement('span');
-      piece.className = 'confetti-piece';
-      piece.style.left = `${Math.random() * 100}%`;
-      piece.style.backgroundColor = colors[i % colors.length];
-      piece.style.animationDelay = `${(Math.random() * 0.7).toFixed(2)}s`;
-      piece.style.animationDuration = `${(1.8 + Math.random() * 1.4).toFixed(2)}s`;
-      piece.style.transform = `rotate(${Math.floor(Math.random() * 360)}deg)`;
-      el.confettiLayer.appendChild(piece);
-    }
+    spawnConfettiInto(el.confettiLayer, 42, false);
+  }
+
+  function launchStarBurstConfetti() {
+    if (globalConfettiTimeout) clearTimeout(globalConfettiTimeout);
+    spawnConfettiInto(el.globalConfetti, 28, true);
+    globalConfettiTimeout = setTimeout(() => {
+      el.globalConfetti.innerHTML = '';
+    }, 2900);
   }
 
   function clearConfetti() {
@@ -200,6 +272,7 @@ function initApp() {
   }
 
   function updateAnswerToggleUi() {
+    el.toggleAnswerBtn.hidden = isSoloMode();
     if (settings.showAnswer) {
       el.toggleAnswerIcon.textContent = '👁';
       el.toggleAnswerLabel.textContent = 'Parent';
@@ -242,9 +315,14 @@ function initApp() {
 
   function handleSessionEvent(event, now) {
     const snap = session.snapshot(now);
-    persistProgressFromSnapshot(snap);
+    const newlyStarred = persistProgressFromSnapshot(snap);
 
-    if (event.outcome === 'correct') {
+    if (newlyStarred.length > 0 && event.outcome === 'correct') {
+      playVictorySound(settings.soundEnabled);
+      launchStarBurstConfetti();
+      const label = newlyStarred.map((t) => `table de ${t}`).join(', ');
+      showToast(`⭐ Bravo ! ${label} maîtrisée !`, 'star', 2400);
+    } else if (event.outcome === 'correct') {
       playCorrectSound(settings.soundEnabled, snap.currentStreak);
       if (snap.currentStreak > 0 && snap.currentStreak % 5 === 0) {
         const cheer =
@@ -255,7 +333,9 @@ function initApp() {
       }
     } else if (event.outcome === 'wrong') {
       playWrongSound(settings.soundEnabled);
-      showToast(`✗ ${event.fact.a} × ${event.fact.b} = ${event.fact.answer}`, 'bad');
+      if (snap.status !== 'wrong_pause') {
+        showToast(`✗ ${event.fact.a} × ${event.fact.b} = ${event.fact.answer}`, 'bad');
+      }
     } else if (event.outcome === 'timeout') {
       playTimeoutSound(settings.soundEnabled);
     } else if (event.outcome === 'challenge_failed') {
@@ -270,7 +350,29 @@ function initApp() {
     }
 
     peekedCardId = null;
+    soloBuffer = '';
     render(now);
+  }
+
+  function handleStopSession() {
+    if (!session) return;
+    const summary = session.stop();
+    if (!summary) return;
+    stopLoop();
+    peekedCardId = null;
+    soloBuffer = '';
+    if (pendingUpdateReload) {
+      window.location.reload();
+      return;
+    }
+    const answered = summary.correctCount + summary.wrongCount + summary.timeoutCount;
+    if (answered > 0) {
+      const fails = summary.wrongCount + summary.timeoutCount;
+      showToast(`⏹ Arrêté · ${summary.correctCount} ✓ / ${fails} ✗`, 'neutral', 1800);
+    } else {
+      showToast('⏹ Session arrêtée', 'neutral', 1200);
+    }
+    buildNewSession();
   }
 
   function updateTimersUi(snap) {
@@ -296,14 +398,44 @@ function initApp() {
     }
   }
 
+  function renderIdleStarsStrip() {
+    const mastery = getAllTableMasteries(progress.statsById);
+    el.idleStarsLabel.textContent = mastery.allStarred
+      ? '👑 9 / 9 tables maîtrisées — Grand Champion !'
+      : `⭐ ${mastery.totalStars} / 9 tables maîtrisées`;
+    el.idleStarsBadges.innerHTML = mastery.tables
+      .map(
+        (t) =>
+          `<div class="star-mini-badge ${t.starred ? 'starred' : ''}" title="Table de ${t.table} : ${t.mastered}/9"><span>${t.table}</span><span class="star-icon">${t.starred ? '⭐' : '·'}</span></div>`
+      )
+      .join('');
+  }
+
+  function renderSoloBuffer() {
+    if (soloBuffer.length === 0) {
+      el.soloInputValue.textContent = '?';
+      el.soloInputValue.classList.add('placeholder');
+    } else {
+      el.soloInputValue.textContent = soloBuffer;
+      el.soloInputValue.classList.remove('placeholder');
+    }
+  }
+
   function render(now = Date.now()) {
     const snap = session.snapshot(now);
+    const solo = isSoloMode();
 
     // Mode tabs
     el.modeTrainingBtn.classList.toggle('active', mode === 'training');
     el.modeChallengeBtn.classList.toggle('active', mode === 'challenge');
     el.modeTrainingBtn.setAttribute('aria-selected', String(mode === 'training'));
     el.modeChallengeBtn.setAttribute('aria-selected', String(mode === 'challenge'));
+
+    // Play style tabs
+    el.styleAdultBtn.classList.toggle('active', !solo);
+    el.styleSoloBtn.classList.toggle('active', solo);
+    el.styleAdultBtn.setAttribute('aria-selected', String(!solo));
+    el.styleSoloBtn.setAttribute('aria-selected', String(solo));
 
     updateAnswerToggleUi();
 
@@ -316,22 +448,27 @@ function initApp() {
 
     if (snap.status === 'idle') {
       el.idleView.hidden = false;
-      const limitLabel = formatSecondsFr(settings.timeLimitMs, 1);
+      renderIdleStarsStrip();
+      const limitLabel = formatSecondsFr(activeTimeLimitMs(), 1);
       const tablesSummary =
         settings.enabledTables.length === ALL_TABLES.length
-          ? 'Tables de 2 à 10 (81 cartes)'
+          ? 'Tables 2 à 10 (81 cartes)'
           : `Tables : ${settings.enabledTables.join(', ')} (${snap.totalCardsInDeck} cartes)`;
 
+      el.idleMascot.textContent = solo ? '🎮🦊' : '🦊✨';
+
       if (mode === 'training') {
-        el.idleTitle.textContent = 'Prêt pour les tables ? 🚀';
-        el.idleDesc.textContent =
-          'Réponds vite avant la fin du chrono ! Après le premier tour, les multiplications ratées reviennent plus souvent.';
+        el.idleTitle.textContent = solo ? 'À toi de jouer, Jojo ! 🎮' : 'Prêt pour les tables ? 🚀';
+        el.idleDesc.textContent = solo
+          ? 'Tape la réponse sur le clavier avant la fin du chrono ! Débloque une étoile ⭐ sur chaque table.'
+          : 'Réponds vite avant la fin du chrono ! Après le premier tour, les multiplications ratées reviennent plus souvent.';
         el.startBtn.textContent = 'C’est parti !';
         el.startBtn.className = 'btn-primary btn-3d';
       } else {
         el.idleTitle.textContent = 'Défi 1 minute ! 🏆';
-        el.idleDesc.textContent =
-          'Tiens 60 secondes sans aucune erreur et sans dépasser le chrono. Une seule faute et c’est fini !';
+        el.idleDesc.textContent = solo
+          ? '60 secondes au clavier sans aucune faute ni dépassement de chrono !'
+          : 'Tiens 60 secondes sans aucune erreur et sans dépasser le chrono. Une seule faute et c’est fini !';
         el.startBtn.textContent = 'Lancer le défi !';
         el.startBtn.className = 'btn-primary btn-challenge btn-3d';
       }
@@ -357,8 +494,12 @@ function initApp() {
           snap.failureReason === 'timeout' ? 'Temps écoulé !' : 'Oups, une petite erreur !';
         el.resultSubtitle.textContent = `Tu as tenu ${formatSecondsFr(snap.challengeElapsedMs, 1)} sur 60 s !`;
         if (snap.failedCard) {
+          const typedSuffix =
+            snap.lastResult && snap.lastResult.enteredValue !== undefined
+              ? ` <span style="opacity:0.8;font-size:0.85em">(tapé ${snap.lastResult.enteredValue})</span>`
+              : '';
           el.resultCardHighlight.hidden = false;
-          el.resultCardHighlight.innerHTML = `<span class="highlight-label">La carte piège :</span> <strong>${snap.failedCard.a} × ${snap.failedCard.b} = ${snap.failedCard.answer}</strong>`;
+          el.resultCardHighlight.innerHTML = `<span class="highlight-label">La carte piège :</span> <strong>${snap.failedCard.a} × ${snap.failedCard.b} = ${snap.failedCard.answer}</strong>${typedSuffix}`;
         }
       }
 
@@ -371,8 +512,9 @@ function initApp() {
       return;
     }
 
-    // Active / paused / timeout_pause
+    // Active / paused / timeout_pause / wrong_pause
     el.activeView.hidden = false;
+    el.activeView.classList.toggle('solo-layout', solo);
 
     if (mode === 'training') {
       el.statusBar.hidden = false;
@@ -400,7 +542,6 @@ function initApp() {
       if (cardKey !== lastRenderedCardKey) {
         lastRenderedCardKey = cardKey;
         el.cardEl.classList.remove('pop-in');
-        // Force reflow for crisp bounce animation
         void el.cardEl.offsetWidth;
         el.cardEl.classList.add('pop-in');
       }
@@ -408,30 +549,108 @@ function initApp() {
       el.factorA.textContent = String(snap.currentCard.a);
       el.factorB.textContent = String(snap.currentCard.b);
 
-      const revealAnswer = settings.showAnswer || peekedCardId === snap.currentCard.id;
-      if (revealAnswer) {
-        el.answerPill.textContent = `= ${snap.currentCard.answer}`;
-        el.answerPill.classList.remove('hidden-answer');
+      if (solo) {
+        el.answerPill.hidden = true;
+        el.soloInputBox.hidden = false;
+        renderSoloBuffer();
       } else {
-        el.answerPill.textContent = '👁 Voir la réponse';
-        el.answerPill.classList.add('hidden-answer');
+        el.answerPill.hidden = false;
+        el.soloInputBox.hidden = true;
+        const revealAnswer = settings.showAnswer || peekedCardId === snap.currentCard.id;
+        if (revealAnswer) {
+          el.answerPill.textContent = `= ${snap.currentCard.answer}`;
+          el.answerPill.classList.remove('hidden-answer');
+        } else {
+          el.answerPill.textContent = '👁 Voir la réponse';
+          el.answerPill.classList.add('hidden-answer');
+        }
       }
     }
 
     const isTimeoutPause = snap.status === 'timeout_pause';
+    const isWrongPause = snap.status === 'wrong_pause';
+    const isFeedbackPause = isTimeoutPause || isWrongPause;
     const isPaused = snap.status === 'paused';
+    const controlsBlocked = isFeedbackPause || isPaused;
 
-    el.timeoutOverlay.hidden = !isTimeoutPause;
+    el.feedbackOverlay.hidden = !isFeedbackPause;
     el.pausedOverlay.hidden = !isPaused;
-    el.actionButtons.classList.toggle('dimmed', isTimeoutPause || isPaused);
-    el.wrongBtn.disabled = isTimeoutPause || isPaused;
-    el.correctBtn.disabled = isTimeoutPause || isPaused;
 
-    if (isTimeoutPause && snap.currentCard) {
-      el.timeoutAnswerText.textContent = `${snap.currentCard.a} × ${snap.currentCard.b} = ${snap.currentCard.answer}`;
+    el.actionButtons.hidden = solo;
+    el.soloKeypad.hidden = !solo;
+    el.actionButtons.classList.toggle('dimmed', controlsBlocked);
+    el.soloKeypad.classList.toggle('dimmed', controlsBlocked);
+    el.wrongBtn.disabled = controlsBlocked;
+    el.correctBtn.disabled = controlsBlocked;
+
+    if (isFeedbackPause && snap.currentCard) {
+      el.feedbackOverlayBadge.textContent = isWrongPause ? '❌ Raté !' : '⏰ Temps écoulé !';
+      if (isWrongPause && snap.lastResult && snap.lastResult.enteredValue !== undefined) {
+        el.feedbackOverlayTyped.hidden = false;
+        el.feedbackOverlayTyped.textContent = `Tu as tapé ${snap.lastResult.enteredValue}`;
+      } else {
+        el.feedbackOverlayTyped.hidden = true;
+      }
+      el.feedbackOverlayAnswer.textContent = `${snap.currentCard.a} × ${snap.currentCard.b} = ${snap.currentCard.answer}`;
     }
 
     updateTimersUi(snap);
+  }
+
+  // Solo Keypad Handlers
+  function handleKeypadDigit(digit) {
+    unlockAudio();
+    const now = Date.now();
+    const snap = session.snapshot(now);
+    if (snap.status !== 'active' || !snap.currentCard) return;
+
+    soloBuffer = appendDigit(soloBuffer, digit, snap.currentCard.answer);
+    renderSoloBuffer();
+
+    const evalRes = evaluateKeypadInput(soloBuffer, snap.currentCard.answer);
+    if (evalRes.status === 'correct') {
+      const event = session.recordCorrect(now);
+      if (event) {
+        handleSessionEvent(event, now);
+        if (session.snapshot(now).status === 'active') startLoop();
+      }
+    } else if (evalRes.status === 'wrong') {
+      const event = session.recordWrong(now, { enteredValue: evalRes.value });
+      if (event) {
+        handleSessionEvent(event, now);
+        if (session.snapshot(now).status === 'active') startLoop();
+      }
+    }
+  }
+
+  function handleKeypadBackspace() {
+    const snap = session.snapshot(Date.now());
+    if (snap.status !== 'active') return;
+    soloBuffer = backspaceDigit(soloBuffer);
+    renderSoloBuffer();
+  }
+
+  function handleKeypadSubmit() {
+    unlockAudio();
+    const now = Date.now();
+    const snap = session.snapshot(now);
+    if (snap.status !== 'active' || !snap.currentCard) return;
+
+    const res = submitKeypadInput(soloBuffer, snap.currentCard.answer);
+    if (res.status === 'empty') return;
+    if (res.status === 'correct') {
+      const event = session.recordCorrect(now);
+      if (event) {
+        handleSessionEvent(event, now);
+        if (session.snapshot(now).status === 'active') startLoop();
+      }
+    } else {
+      const event = session.recordWrong(now, { enteredValue: res.value });
+      if (event) {
+        handleSessionEvent(event, now);
+        if (session.snapshot(now).status === 'active') startLoop();
+      }
+    }
   }
 
   // Settings Modal Rendering
@@ -452,15 +671,22 @@ function initApp() {
     renderInstallGuide();
     el.timeSlider.value = String(settings.timeLimitMs);
     el.timeValueLabel.textContent = formatSecondsFr(settings.timeLimitMs, 1);
+    el.soloTimeSlider.value = String(soloSettings.soloTimeLimitMs);
+    el.soloTimeValueLabel.textContent = formatSecondsFr(soloSettings.soloTimeLimitMs, 1);
     el.soundToggle.checked = settings.soundEnabled;
+
+    const masteryByTable = new Map(
+      getAllTableMasteries(progress.statsById).tables.map((t) => [t.table, t])
+    );
 
     el.tablesGrid.innerHTML = '';
     for (const t of ALL_TABLES) {
       const checked = settings.enabledTables.includes(t);
+      const starred = masteryByTable.get(t)?.starred;
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `table-chip ${checked ? 'selected' : ''}`;
-      btn.textContent = `×${t}`;
+      btn.className = `table-chip ${checked ? 'selected' : ''} ${starred ? 'starred-chip' : ''}`;
+      btn.textContent = starred ? `×${t} ⭐` : `×${t}`;
       btn.setAttribute('aria-pressed', String(checked));
       btn.addEventListener('click', () => {
         const next = new Set(settings.enabledTables);
@@ -528,18 +754,35 @@ function initApp() {
           totalAttempts += s.attempts;
           totalCorrect += s.correct || 0;
           if ((s.failScore || 0) > 0) {
-            weakEntries.push({ a, b, answer: a * b, failScore: s.failScore, wrong: (s.wrong || 0) + (s.timeout || 0) });
+            weakEntries.push({
+              a,
+              b,
+              answer: a * b,
+              failScore: s.failScore,
+              wrong: (s.wrong || 0) + (s.timeout || 0)
+            });
           }
         }
       }
     }
 
+    const mastery = getAllTableMasteries(stats);
     const accuracy = totalAttempts > 0 ? Math.round((totalCorrect / totalAttempts) * 100) : 0;
     el.statsSummary.innerHTML = `
-      <div class="mini-stat"><span class="mini-stat-val">${totalAttempts}</span><span class="mini-stat-lbl">Cartes jouées</span></div>
-      <div class="mini-stat"><span class="mini-stat-val">${accuracy}%</span><span class="mini-stat-lbl">Réussite</span></div>
+      <div class="mini-stat"><span class="mini-stat-val">${mastery.totalStars}/9 ⭐</span><span class="mini-stat-lbl">Tables maîtrisées</span></div>
+      <div class="mini-stat"><span class="mini-stat-val">${accuracy}%</span><span class="mini-stat-lbl">Réussite (${totalAttempts})</span></div>
       <div class="mini-stat"><span class="mini-stat-val">${progress.challengeWins || 0} 🏆</span><span class="mini-stat-lbl">Défis 1 min</span></div>
     `;
+
+    el.statsStarsGrid.innerHTML = mastery.tables
+      .map(
+        (t) => `
+          <div class="star-table-card ${t.starred ? 'starred' : ''}">
+            <span>Table ×${t.table}</span>
+            <span class="star-table-prog">${t.starred ? '⭐' : `${t.mastered}/9`}</span>
+          </div>`
+      )
+      .join('');
 
     weakEntries.sort((x, y) => y.failScore - x.failScore || y.wrong - x.wrong);
     if (weakEntries.length === 0) {
@@ -554,7 +797,6 @@ function initApp() {
         .join('');
     }
 
-    // Build 9x9 mastery matrix (headers + rows for 2..10)
     let html = '<div class="matrix-cell matrix-head">×</div>';
     for (const b of ALL_TABLES) {
       html += `<div class="matrix-cell matrix-head">${b}</div>`;
@@ -611,6 +853,18 @@ function initApp() {
   el.modeChallengeBtn.addEventListener('click', () => {
     if (mode === 'challenge') return;
     mode = 'challenge';
+    buildNewSession();
+  });
+
+  el.styleAdultBtn.addEventListener('click', () => {
+    if (!isSoloMode()) return;
+    soloSettings = saveSoloSettings(storage, { ...soloSettings, playStyle: 'adult' });
+    buildNewSession();
+  });
+
+  el.styleSoloBtn.addEventListener('click', () => {
+    if (isSoloMode()) return;
+    soloSettings = saveSoloSettings(storage, { ...soloSettings, playStyle: 'solo' });
     buildNewSession();
   });
 
@@ -677,6 +931,7 @@ function initApp() {
       return;
     }
     unlockAudio();
+    soloBuffer = '';
     const now = Date.now();
     session.start(now);
     render(now);
@@ -705,10 +960,24 @@ function initApp() {
     }
   });
 
+  // Solo Keypad click delegation
+  el.soloKeypad.addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    if (btn.dataset.digit !== undefined) {
+      handleKeypadDigit(btn.dataset.digit);
+    } else if (btn.dataset.action === 'backspace') {
+      handleKeypadBackspace();
+    } else if (btn.dataset.action === 'submit') {
+      handleKeypadSubmit();
+    }
+  });
+
   el.nextCardBtn.addEventListener('click', () => {
     const now = Date.now();
     if (session.nextCard(now)) {
       peekedCardId = null;
+      soloBuffer = '';
       render(now);
       startLoop();
     }
@@ -736,12 +1005,18 @@ function initApp() {
     }
   });
 
+  el.stopBtn.addEventListener('click', handleStopSession);
+  el.stopChallengeBtn.addEventListener('click', handleStopSession);
+  el.stopOverlayBtn.addEventListener('click', handleStopSession);
+  el.stopPausedBtn.addEventListener('click', handleStopSession);
+
   el.replayBtn.addEventListener('click', () => {
     if (pendingUpdateReload) {
       window.location.reload();
       return;
     }
     clearConfetti();
+    soloBuffer = '';
     const now = Date.now();
     session.start(now);
     render(now);
@@ -767,11 +1042,20 @@ function initApp() {
     buildNewSession();
   }
 
-  el.timeSlider.addEventListener('input', () => {
-    updateTimeLimit(Number(el.timeSlider.value));
-  });
+  function updateSoloTimeLimit(ms) {
+    soloSettings = saveSoloSettings(storage, { ...soloSettings, soloTimeLimitMs: ms });
+    el.soloTimeSlider.value = String(soloSettings.soloTimeLimitMs);
+    el.soloTimeValueLabel.textContent = formatSecondsFr(soloSettings.soloTimeLimitMs, 1);
+    buildNewSession();
+  }
+
+  el.timeSlider.addEventListener('input', () => updateTimeLimit(Number(el.timeSlider.value)));
   el.timeMinusBtn.addEventListener('click', () => updateTimeLimit(settings.timeLimitMs - 500));
   el.timePlusBtn.addEventListener('click', () => updateTimeLimit(settings.timeLimitMs + 500));
+
+  el.soloTimeSlider.addEventListener('input', () => updateSoloTimeLimit(Number(el.soloTimeSlider.value)));
+  el.soloTimeMinusBtn.addEventListener('click', () => updateSoloTimeLimit(soloSettings.soloTimeLimitMs - 500));
+  el.soloTimePlusBtn.addEventListener('click', () => updateSoloTimeLimit(soloSettings.soloTimeLimitMs + 500));
 
   el.selectAllTablesBtn.addEventListener('click', () => {
     settings = saveSettings(storage, { ...settings, enabledTables: [...ALL_TABLES] });
@@ -809,22 +1093,46 @@ function initApp() {
     if (snap.status === 'idle' && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
       el.startBtn.click();
-    } else if (snap.status === 'timeout_pause' && (e.key === 'Enter' || e.key === ' ')) {
+    } else if (
+      (snap.status === 'timeout_pause' || snap.status === 'wrong_pause') &&
+      (e.key === 'Enter' || e.key === ' ')
+    ) {
       e.preventDefault();
       el.nextCardBtn.click();
     } else if (snap.status === 'paused' && (e.key === ' ' || e.key === 'p' || e.key === 'P')) {
       e.preventDefault();
       el.resumeBtn.click();
     } else if (snap.status === 'active') {
-      if (e.key === 'ArrowRight' || e.key === 'g' || e.key === 'G' || e.key === ' ') {
+      if (e.key === 'Escape') {
         e.preventDefault();
-        el.correctBtn.click();
-      } else if (e.key === 'ArrowLeft' || e.key === 'r' || e.key === 'R') {
-        e.preventDefault();
-        el.wrongBtn.click();
-      } else if ((e.key === 'p' || e.key === 'P') && mode === 'training') {
-        e.preventDefault();
-        el.pauseBtn.click();
+        handleStopSession();
+        return;
+      }
+      if (isSoloMode()) {
+        if (/^[0-9]$/.test(e.key)) {
+          e.preventDefault();
+          handleKeypadDigit(e.key);
+        } else if (e.key === 'Backspace') {
+          e.preventDefault();
+          handleKeypadBackspace();
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          handleKeypadSubmit();
+        } else if ((e.key === 'p' || e.key === 'P') && mode === 'training') {
+          e.preventDefault();
+          el.pauseBtn.click();
+        }
+      } else {
+        if (e.key === 'ArrowRight' || e.key === 'g' || e.key === 'G' || e.key === ' ') {
+          e.preventDefault();
+          el.correctBtn.click();
+        } else if (e.key === 'ArrowLeft' || e.key === 'r' || e.key === 'R') {
+          e.preventDefault();
+          el.wrongBtn.click();
+        } else if ((e.key === 'p' || e.key === 'P') && mode === 'training') {
+          e.preventDefault();
+          el.pauseBtn.click();
+        }
       }
     }
   });

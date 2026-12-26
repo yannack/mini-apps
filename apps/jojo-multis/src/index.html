@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#3b2f8f">
-  <meta name="description" content="Quiz ludique des tables de multiplication (2 à 10) avec cartes adaptatives et défi 1 minute sans erreur.">
+  <meta name="description" content="Quiz ludique des tables de multiplication (2 à 10) avec cartes adaptatives, mode solo clavier, étoiles par table et défi 1 minute sans erreur.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Jojo Multis">
@@ -22,6 +22,9 @@
     <span class="star s4">★</span>
     <span class="star s5">✦</span>
   </div>
+
+  <!-- Global Celebration Confetti Layer (for Challenge Victory & New Table Stars) -->
+  <div id="global-confetti" class="global-confetti" aria-hidden="true"></div>
 
   <div class="app-shell">
     <!-- Top Bar -->
@@ -61,15 +64,21 @@
         <span id="streak-badge" class="pill-badge pill-streak">🔥 0</span>
         <span id="weak-badge" class="pill-badge pill-weak" hidden>À revoir : 0</span>
       </div>
-      <button id="btn-pause" type="button" class="pause-btn" aria-label="Pause">⏸</button>
+      <div class="status-controls">
+        <button id="btn-pause" type="button" class="ctrl-btn" aria-label="Pause" title="Pause">⏸</button>
+        <button id="btn-stop" type="button" class="ctrl-btn ctrl-stop" aria-label="Arrêter la session" title="Arrêter sans compter la carte">⏹</button>
+      </div>
     </section>
 
     <!-- Challenge 60s Countdown Banner -->
     <section id="challenge-banner" class="challenge-banner" hidden>
       <div class="challenge-banner-top">
-        <span class="challenge-title-pill">🏆 DÉFI 1 MINUTE · 0 ERREUR</span>
-        <span id="challenge-count-text" class="challenge-count-pill">0 ✓</span>
-        <span id="challenge-time-text" class="challenge-time-pill">60,0 s</span>
+        <span class="challenge-title-pill">🏆 DÉFI 1 MIN · 0 ERREUR</span>
+        <div class="challenge-right">
+          <span id="challenge-count-text" class="challenge-count-pill">0 ✓</span>
+          <span id="challenge-time-text" class="challenge-time-pill">60,0 s</span>
+          <button id="btn-stop-challenge" type="button" class="ctrl-btn ctrl-stop ctrl-mini" aria-label="Arrêter le défi" title="Arrêter sans compter la carte">⏹</button>
+        </div>
       </div>
       <div class="challenge-bar-track">
         <div id="challenge-bar-fill" class="challenge-bar-fill"></div>
@@ -83,9 +92,26 @@
     <main class="stage">
       <!-- Idle / Ready View -->
       <section id="view-idle" class="panel-card idle-card">
-        <div class="mascot-badge" aria-hidden="true">🦊✨</div>
+        <!-- Play Style Switcher (Adult Oral vs. Solo Keypad) -->
+        <div class="play-style-switcher" role="tablist" aria-label="Qui joue ?">
+          <button id="style-adult" type="button" role="tab" aria-selected="true" class="style-tab active">
+            🎤 Avec un adulte
+          </button>
+          <button id="style-solo" type="button" role="tab" aria-selected="false" class="style-tab">
+            🎮 Solo (Clavier)
+          </button>
+        </div>
+
+        <div id="idle-mascot" class="mascot-badge" aria-hidden="true">🦊✨</div>
         <h1 id="idle-title" class="idle-title">Prêt pour les tables ? 🚀</h1>
         <p id="idle-desc" class="idle-desc"></p>
+
+        <!-- Table Stars Trophy Bar -->
+        <div id="idle-stars-strip" class="stars-strip" aria-label="Étoiles par table">
+          <div id="idle-stars-label" class="stars-strip-label">⭐ 0 / 9 tables maîtrisées</div>
+          <div id="idle-stars-badges" class="stars-strip-badges"></div>
+        </div>
+
         <p id="idle-meta" class="idle-meta"></p>
         <button id="btn-start" type="button" class="btn-primary btn-3d">C’est parti !</button>
       </section>
@@ -107,29 +133,47 @@
               <span id="factor-b" class="factor factor-b">8</span>
             </div>
 
+            <!-- Adult Mode Answer Pill -->
             <button id="answer-pill" type="button" class="answer-pill">= 56</button>
+
+            <!-- Solo Mode Live Keypad Entry Display -->
+            <div id="solo-input-box" class="solo-input-box" hidden aria-live="polite">
+              <span class="solo-eq">=</span>
+              <span id="solo-input-value" class="solo-input-value placeholder">?</span>
+            </div>
           </div>
 
-          <!-- Timeout Auto-Fail Overlay (Training Mode) -->
-          <div id="timeout-overlay" class="card-overlay timeout-overlay" hidden>
-            <div class="overlay-badge">⏰ Temps écoulé !</div>
-            <div id="timeout-answer-text" class="overlay-answer">7 × 8 = 56</div>
-            <button id="btn-next-card" type="button" class="btn-next btn-3d">
-              Carte suivante ➜
-            </button>
+          <!-- Timeout / Wrong Correction Overlay (Training Mode) -->
+          <div id="feedback-overlay" class="card-overlay timeout-overlay" hidden>
+            <div id="feedback-overlay-badge" class="overlay-badge">⏰ Temps écoulé !</div>
+            <div id="feedback-overlay-typed" class="overlay-typed" hidden></div>
+            <div id="feedback-overlay-answer" class="overlay-answer">7 × 8 = 56</div>
+            <div class="overlay-actions">
+              <button id="btn-next-card" type="button" class="btn-next btn-3d">
+                Carte suivante ➜
+              </button>
+              <button id="btn-stop-overlay" type="button" class="btn-overlay-stop">
+                ⏹ Arrêter
+              </button>
+            </div>
           </div>
 
           <!-- Paused Overlay -->
           <div id="paused-overlay" class="card-overlay paused-overlay" hidden>
             <div class="overlay-badge">⏸ En pause</div>
             <p class="overlay-hint">Prends ton souffle !</p>
-            <button id="btn-resume" type="button" class="btn-primary btn-3d">
-              ▶ Reprendre
-            </button>
+            <div class="overlay-actions">
+              <button id="btn-resume" type="button" class="btn-primary btn-3d">
+                ▶ Reprendre
+              </button>
+              <button id="btn-stop-paused" type="button" class="btn-overlay-stop">
+                ⏹ Arrêter la session
+              </button>
+            </div>
           </div>
         </div>
 
-        <!-- Big Red & Green Action Buttons -->
+        <!-- Adult Mode: Big Red & Green Action Buttons -->
         <div id="action-buttons" class="action-buttons">
           <button id="btn-wrong" type="button" class="btn-grade btn-red btn-3d">
             <span class="grade-icon" aria-hidden="true">✗</span>
@@ -139,6 +183,22 @@
             <span class="grade-icon" aria-hidden="true">✓</span>
             <span class="grade-label">Juste !</span>
           </button>
+        </div>
+
+        <!-- Solo Mode: Built-in Arcade Numeric Keypad -->
+        <div id="solo-keypad" class="solo-keypad" hidden aria-label="Clavier numérique">
+          <button type="button" class="key-btn btn-3d" data-digit="1">1</button>
+          <button type="button" class="key-btn btn-3d" data-digit="2">2</button>
+          <button type="button" class="key-btn btn-3d" data-digit="3">3</button>
+          <button type="button" class="key-btn btn-3d" data-digit="4">4</button>
+          <button type="button" class="key-btn btn-3d" data-digit="5">5</button>
+          <button type="button" class="key-btn btn-3d" data-digit="6">6</button>
+          <button type="button" class="key-btn btn-3d" data-digit="7">7</button>
+          <button type="button" class="key-btn btn-3d" data-digit="8">8</button>
+          <button type="button" class="key-btn btn-3d" data-digit="9">9</button>
+          <button type="button" class="key-btn key-del btn-3d" data-action="backspace" aria-label="Effacer">⌫</button>
+          <button type="button" class="key-btn btn-3d" data-digit="0">0</button>
+          <button type="button" class="key-btn key-ok btn-3d" data-action="submit" aria-label="Valider">✓</button>
         </div>
       </section>
 
@@ -214,7 +274,7 @@
 
         <div class="setting-block">
           <div class="setting-row">
-            <label for="setting-time-slider" class="setting-label">⏱ Temps limite par carte</label>
+            <label for="setting-time-slider" class="setting-label">⏱ Chrono · Avec un adulte</label>
             <span id="setting-time-value" class="setting-value">2,0 s</span>
           </div>
           <p class="setting-help">Toute réponse au-delà est comptée automatiquement ratée.</p>
@@ -222,6 +282,19 @@
             <button id="btn-time-minus" type="button" class="stepper-btn" aria-label="Diminuer de 0,5 seconde">−</button>
             <input id="setting-time-slider" type="range" min="500" max="10000" step="500" value="2000">
             <button id="btn-time-plus" type="button" class="stepper-btn" aria-label="Augmenter de 0,5 seconde">+</button>
+          </div>
+        </div>
+
+        <div class="setting-block">
+          <div class="setting-row">
+            <label for="setting-solo-time-slider" class="setting-label">🎮 Chrono · Mode Solo (Clavier)</label>
+            <span id="setting-solo-time-value" class="setting-value">3,5 s</span>
+          </div>
+          <p class="setting-help">Un peu plus de temps pour taper les chiffres sur le clavier.</p>
+          <div class="stepper-row">
+            <button id="btn-solo-time-minus" type="button" class="stepper-btn" aria-label="Diminuer de 0,5 seconde">−</button>
+            <input id="setting-solo-time-slider" type="range" min="500" max="15000" step="500" value="3500">
+            <button id="btn-solo-time-plus" type="button" class="stepper-btn" aria-label="Augmenter de 0,5 seconde">+</button>
           </div>
         </div>
 
@@ -264,6 +337,11 @@
 
       <div class="modal-content">
         <div id="stats-summary" class="stats-row"></div>
+
+        <div class="setting-block">
+          <h3 class="sub-heading">⭐ Étoiles des tables</h3>
+          <div id="stats-stars-grid" class="stats-stars-grid"></div>
+        </div>
 
         <div class="setting-block">
           <h3 class="sub-heading">🎯 À réviser en priorité</h3>

@@ -1,13 +1,20 @@
 import { ALL_TABLES, buildFacts, createDeckState, drawNextFact } from './deck.js';
 import {
   DEFAULT_TIME_LIMIT_MS,
+  MIN_TIME_LIMIT_MS,
   CHALLENGE_DURATION_MS,
-  normalizeTimeLimitMs,
   createCountdown
 } from './timer.js';
 
 const MAX_FAIL_SCORE = 6;
 const FAIL_SCORE_PENALTY = 2;
+const MAX_SESSION_TIME_LIMIT_MS = 15000;
+
+function normalizeSessionTimeLimitMs(ms) {
+  const num = Number(ms);
+  if (!Number.isFinite(num)) return DEFAULT_TIME_LIMIT_MS;
+  return Math.round(Math.min(MAX_SESSION_TIME_LIMIT_MS, Math.max(MIN_TIME_LIMIT_MS, num)));
+}
 
 function cloneStats(initialStats) {
   const out = {};
@@ -31,11 +38,13 @@ export function createSession({
   tables = ALL_TABLES,
   timeLimitMs = DEFAULT_TIME_LIMIT_MS,
   challengeDurationMs = CHALLENGE_DURATION_MS,
+  pauseOnWrong = false,
   initialStats = {},
   rng = Math.random
 } = {}) {
   const sessionMode = mode === 'challenge' ? 'challenge' : 'training';
-  const normalizedLimitMs = normalizeTimeLimitMs(timeLimitMs);
+  const shouldPauseOnWrong = Boolean(pauseOnWrong) && sessionMode === 'training';
+  const normalizedLimitMs = normalizeSessionTimeLimitMs(timeLimitMs);
   const normalizedChallengeMs = Math.max(1000, Number(challengeDurationMs) || CHALLENGE_DURATION_MS);
   const facts = buildFacts(tables);
   const statsById = cloneStats(initialStats);
@@ -200,11 +209,12 @@ export function createSession({
     return lastResult;
   }
 
-  function recordWrong(nowMs = Date.now()) {
+  function recordWrong(nowMs = Date.now(), meta = {}) {
     if (status !== 'active' || !cardTimer || !currentCard) return null;
 
     const fact = currentCard;
     const responseMs = cardTimer.elapsedMs(nowMs);
+    const enteredValue = meta && 'enteredValue' in meta ? meta.enteredValue : undefined;
 
     if (sessionMode === 'challenge' && challengeTimer) {
       applyFailure(fact, 'wrong');
@@ -219,7 +229,8 @@ export function createSession({
         outcome: 'challenge_failed',
         failureReason: 'wrong',
         fact,
-        responseMs
+        responseMs,
+        ...(enteredValue !== undefined ? { enteredValue } : {})
       };
       return lastResult;
     }
@@ -228,14 +239,19 @@ export function createSession({
     lastResult = {
       outcome: 'wrong',
       fact,
-      responseMs
+      responseMs,
+      ...(enteredValue !== undefined ? { enteredValue } : {})
     };
-    advanceCard(nowMs);
+    if (shouldPauseOnWrong) {
+      status = 'wrong_pause';
+    } else {
+      advanceCard(nowMs);
+    }
     return lastResult;
   }
 
   function nextCard(nowMs = Date.now()) {
-    if (status !== 'timeout_pause') return false;
+    if (status !== 'timeout_pause' && status !== 'wrong_pause') return false;
     status = 'active';
     advanceCard(nowMs);
     return true;
@@ -253,6 +269,34 @@ export function createSession({
     cardTimer.resume(nowMs);
     status = 'active';
     return true;
+  }
+
+  function stop() {
+    if (
+      status !== 'active' &&
+      status !== 'paused' &&
+      status !== 'timeout_pause' &&
+      status !== 'wrong_pause'
+    ) {
+      return null;
+    }
+
+    status = 'idle';
+    currentCard = null;
+    cardTimer = null;
+    challengeTimer = null;
+    failureReason = null;
+    failedCard = null;
+    challengeFinishedElapsedMs = null;
+
+    const summary = {
+      outcome: 'stopped',
+      correctCount,
+      wrongCount,
+      timeoutCount
+    };
+    lastResult = summary;
+    return summary;
   }
 
   function snapshot(nowMs = Date.now()) {
@@ -311,6 +355,7 @@ export function createSession({
     nextCard,
     pause,
     resume,
+    stop,
     snapshot
   };
 }

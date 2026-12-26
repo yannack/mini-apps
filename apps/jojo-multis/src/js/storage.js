@@ -1,16 +1,25 @@
 import { ALL_TABLES, sanitizeTables } from './deck.js';
-import { DEFAULT_TIME_LIMIT_MS, normalizeTimeLimitMs } from './timer.js';
+import { DEFAULT_TIME_LIMIT_MS, MIN_TIME_LIMIT_MS, normalizeTimeLimitMs } from './timer.js';
 
 export const STORAGE_PREFIX = 'jojo-multis:';
 
 const SETTINGS_KEY = `${STORAGE_PREFIX}settings`;
+const SOLO_SETTINGS_KEY = `${STORAGE_PREFIX}solo`;
 const PROGRESS_KEY = `${STORAGE_PREFIX}progress`;
+
+const DEFAULT_SOLO_TIME_LIMIT_MS = 3500;
+const MAX_SOLO_TIME_LIMIT_MS = 15000;
 
 export const DEFAULT_SETTINGS = Object.freeze({
   timeLimitMs: DEFAULT_TIME_LIMIT_MS,
   enabledTables: [...ALL_TABLES],
   showAnswer: true,
   soundEnabled: true
+});
+
+export const DEFAULT_SOLO_SETTINGS = Object.freeze({
+  playStyle: 'adult',
+  soloTimeLimitMs: DEFAULT_SOLO_TIME_LIMIT_MS
 });
 
 export const DEFAULT_PROGRESS = Object.freeze({
@@ -37,6 +46,18 @@ function sanitizeSettings(raw) {
     soundEnabled:
       typeof raw.soundEnabled === 'boolean' ? raw.soundEnabled : DEFAULT_SETTINGS.soundEnabled
   };
+}
+
+function sanitizeSoloSettings(raw) {
+  if (!raw || typeof raw !== 'object') {
+    return { ...DEFAULT_SOLO_SETTINGS };
+  }
+  const playStyle = raw.playStyle === 'solo' ? 'solo' : 'adult';
+  const rawLimit = Number(raw.soloTimeLimitMs);
+  const soloTimeLimitMs = Number.isFinite(rawLimit)
+    ? Math.round(Math.min(MAX_SOLO_TIME_LIMIT_MS, Math.max(MIN_TIME_LIMIT_MS, rawLimit)))
+    : DEFAULT_SOLO_TIME_LIMIT_MS;
+  return { playStyle, soloTimeLimitMs };
 }
 
 function sanitizeProgress(raw) {
@@ -73,6 +94,22 @@ export function loadSettings(storage) {
 export function saveSettings(storage, settings) {
   const clean = sanitizeSettings(settings);
   storage.setItem(SETTINGS_KEY, JSON.stringify(clean));
+  return clean;
+}
+
+export function loadSoloSettings(storage) {
+  try {
+    const raw = storage.getItem(SOLO_SETTINGS_KEY);
+    if (!raw) return sanitizeSoloSettings(null);
+    return sanitizeSoloSettings(JSON.parse(raw));
+  } catch {
+    return sanitizeSoloSettings(null);
+  }
+}
+
+export function saveSoloSettings(storage, soloSettings) {
+  const clean = sanitizeSoloSettings(soloSettings);
+  storage.setItem(SOLO_SETTINGS_KEY, JSON.stringify(clean));
   return clean;
 }
 

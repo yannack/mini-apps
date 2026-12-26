@@ -23,6 +23,8 @@ const APP_MODULE_ORDERS = {
   'jojo-multis': [
     'deck.js',
     'timer.js',
+    'keypad.js',
+    'mastery.js',
     'session.js',
     'storage.js',
     'feedback.js',
