@@ -171,6 +171,47 @@
       </div>
 
       <div class="modal-content">
+        <div class="setting-block install-block">
+          <button id="btn-toggle-install" type="button" class="btn-install-toggle" aria-expanded="false">
+            <span>📲 Installer l’application sur le téléphone</span>
+            <span id="install-toggle-arrow" class="install-arrow" aria-hidden="true">▾</span>
+          </button>
+
+          <div id="install-guide" class="install-guide" hidden>
+            <div id="install-already-badge" class="install-status-badge" hidden>
+              ✅ Application déjà installée sur cet appareil !
+            </div>
+
+            <div class="install-tabs" role="tablist" aria-label="Choisir l’appareil">
+              <button id="install-tab-ios" type="button" role="tab" aria-selected="true" class="install-tab active">
+                🍎 iPhone (Safari)
+              </button>
+              <button id="install-tab-android" type="button" role="tab" aria-selected="false" class="install-tab">
+                🤖 Android (Chrome)
+              </button>
+            </div>
+
+            <ol id="install-steps-ios" class="install-steps">
+              <li>Ouvre cette page dans <strong>Safari</strong>.</li>
+              <li>Appuie sur le bouton <strong>Partager</strong> (carré avec flèche <strong>⬆</strong> en bas, ou <strong>•••</strong> puis <strong>Partager</strong>).</li>
+              <li>Fais défiler et appuie sur <strong>Sur l’écran d’accueil</strong>.</li>
+              <li>Vérifie que <strong>Ouvrir en tant qu’app web</strong> est activé, puis appuie sur <strong>Ajouter</strong>.</li>
+            </ol>
+
+            <div id="install-steps-android" hidden>
+              <button id="btn-native-install" type="button" class="btn-native-install" hidden>
+                📲 Installer en 1 clic
+              </button>
+              <ol class="install-steps">
+                <li>Ouvre cette page dans <strong>Chrome</strong>.</li>
+                <li>Appuie sur le menu <strong>⋮</strong> en haut à droite.</li>
+                <li>Choisis <strong>Ajouter à l’écran d’accueil</strong> (ou <strong>Installer l’application</strong>).</li>
+                <li>Confirme en appuyant sur <strong>Installer</strong>.</li>
+              </ol>
+            </div>
+          </div>
+        </div>
+
         <div class="setting-block">
           <div class="setting-row">
             <label for="setting-time-slider" class="setting-label">⏱ Temps limite par carte</label>

@@ -9,6 +9,7 @@ import {
   resetProgress
 } from './storage.js';
 import {
+  unlockAudio,
   playCorrectSound,
   playWrongSound,
   playTimeoutSound,
@@ -40,6 +41,10 @@ function initApp() {
   let toastTimeout = null;
   let resetConfirmArmed = false;
   let lastRenderedCardKey = null;
+  let deferredInstallPrompt = null;
+  const isIosDevice = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let activeInstallTab = isIosDevice ? 'ios' : 'android';
 
   // DOM Elements
   const el = {
@@ -100,6 +105,14 @@ function initApp() {
     // Modals
     settingsModal: document.getElementById('modal-settings'),
     closeSettingsBtn: document.getElementById('btn-close-settings'),
+    toggleInstallBtn: document.getElementById('btn-toggle-install'),
+    installGuide: document.getElementById('install-guide'),
+    installAlreadyBadge: document.getElementById('install-already-badge'),
+    installTabIos: document.getElementById('install-tab-ios'),
+    installTabAndroid: document.getElementById('install-tab-android'),
+    installStepsIos: document.getElementById('install-steps-ios'),
+    installStepsAndroid: document.getElementById('install-steps-android'),
+    nativeInstallBtn: document.getElementById('btn-native-install'),
     timeSlider: document.getElementById('setting-time-slider'),
     timeValueLabel: document.getElementById('setting-time-value'),
     timeMinusBtn: document.getElementById('btn-time-minus'),
@@ -417,7 +430,21 @@ function initApp() {
   }
 
   // Settings Modal Rendering
+  function renderInstallGuide() {
+    const isStandalone =
+      window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    el.installAlreadyBadge.hidden = !isStandalone;
+    el.installTabIos.classList.toggle('active', activeInstallTab === 'ios');
+    el.installTabAndroid.classList.toggle('active', activeInstallTab === 'android');
+    el.installTabIos.setAttribute('aria-selected', String(activeInstallTab === 'ios'));
+    el.installTabAndroid.setAttribute('aria-selected', String(activeInstallTab === 'android'));
+    el.installStepsIos.hidden = activeInstallTab !== 'ios';
+    el.installStepsAndroid.hidden = activeInstallTab !== 'android';
+    el.nativeInstallBtn.hidden = !deferredInstallPrompt;
+  }
+
   function renderSettingsModal() {
+    renderInstallGuide();
     el.timeSlider.value = String(settings.timeLimitMs);
     el.timeValueLabel.textContent = formatSecondsFr(settings.timeLimitMs, 1);
     el.soundToggle.checked = settings.soundEnabled;
@@ -596,7 +623,51 @@ function initApp() {
     }
   });
 
+  // Unlock Web Audio on first user interaction (required on iOS Safari)
+  const handleFirstGestureUnlock = () => {
+    unlockAudio();
+  };
+  document.addEventListener('pointerdown', handleFirstGestureUnlock, { passive: true });
+  document.addEventListener('touchstart', handleFirstGestureUnlock, { passive: true });
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    renderInstallGuide();
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    renderInstallGuide();
+  });
+
+  el.toggleInstallBtn.addEventListener('click', () => {
+    const willOpen = el.installGuide.hidden;
+    el.installGuide.hidden = !willOpen;
+    el.toggleInstallBtn.setAttribute('aria-expanded', String(willOpen));
+    if (willOpen) renderInstallGuide();
+  });
+
+  el.installTabIos.addEventListener('click', () => {
+    activeInstallTab = 'ios';
+    renderInstallGuide();
+  });
+
+  el.installTabAndroid.addEventListener('click', () => {
+    activeInstallTab = 'android';
+    renderInstallGuide();
+  });
+
+  el.nativeInstallBtn.addEventListener('click', async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice.catch(() => {});
+    deferredInstallPrompt = null;
+    renderInstallGuide();
+  });
+
   el.startBtn.addEventListener('click', () => {
+    unlockAudio();
     const now = Date.now();
     session.start(now);
     render(now);
