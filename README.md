@@ -8,7 +8,8 @@ Each app lives under `apps/<slug>/` with its own scoped Web App Manifest (`id`, 
 
 | App | URL | Description |
 | :--- | :--- | :--- |
-| **Jojo Multis** | [mini-apps.brehon.fr/jojo-multis/](https://mini-apps.brehon.fr/jojo-multis/) | Kid-friendly French multiplication flashcards (tables 2–10) with big green/red grading buttons, configurable per-card timer (default 2.0 s auto-fail), adaptive repetition after the initial pass, Parent/Enfant answer visibility toggle, mastery heatmap, and 1-minute no-mistake Challenge mode. |
+| **Jojo Multis** | [mini-apps.brehon.fr/jojo-multis/](https://mini-apps.brehon.fr/jojo-multis/) | Kid-friendly French multiplication flashcards (tables 2–10) with Adult Red/Green mode & Solo auto-submit Keypad mode, table mastery stars, configurable per-card timer, adaptive repetition, mastery heatmap, and 1-minute no-mistake Challenge mode. |
+| **Jojo Dictée** | [mini-apps.brehon.fr/jojo-dictee/](https://mini-apps.brehon.fr/jojo-dictee/) | Kid-friendly French audio spelling dictation for the 14 *mots invariables* school lists (146 words with homophone-disambiguating context sentences, Normal/Slow TTS, word-by-word adaptive drill & 10-word paper correction sheet, spelling-trap highlights, and list mastery stars). |
 
 ## Development
 

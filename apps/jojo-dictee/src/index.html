@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0f766e">
+  <meta name="description" content="Dictée audio des 14 listes de mots invariables avec phrases d'exemple, répétition adaptative et feuille de correction sur papier.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Jojo Dictée">
+  <title>Jojo Dictée — Les mots invariables</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="sky-sparkles" aria-hidden="true">
+    <span class="star s1">✦</span>
+    <span class="star s2">★</span>
+    <span class="star s3">✦</span>
+    <span class="star s4">★</span>
+    <span class="star s5">✦</span>
+  </div>
+
+  <div id="global-confetti" class="global-confetti" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-logo" aria-hidden="true">🦉</span>
+        <span class="brand-title">Jojo Dictée</span>
+      </div>
+      <div class="top-actions">
+        <button id="btn-toggle-word" type="button" class="chip-btn" aria-pressed="false">
+          <span id="toggle-word-icon" aria-hidden="true">🙈</span>
+          <span id="toggle-word-label">Enfant</span>
+        </button>
+        <button id="btn-open-stats" type="button" class="icon-btn" aria-label="Bilan et listes" title="Bilan et listes">
+          📊
+        </button>
+        <button id="btn-open-settings" type="button" class="icon-btn" aria-label="Réglages" title="Réglages">
+          ⚙️
+        </button>
+      </div>
+    </header>
+
+    <!-- Mode Switcher -->
+    <nav class="mode-switcher" role="tablist" aria-label="Mode de dictée">
+      <button id="mode-flashcard" type="button" role="tab" aria-selected="true" class="mode-tab active">
+        ✍️ Mot par mot
+      </button>
+      <button id="mode-batch" type="button" role="tab" aria-selected="false" class="mode-tab">
+        📋 Dictée sur papier
+      </button>
+    </nav>
+
+    <!-- Active Status Strip -->
+    <section id="status-bar" class="status-bar" hidden>
+      <div class="status-pills">
+        <span id="phase-badge" class="pill-badge phase-initial">Tour initial</span>
+        <span id="streak-badge" class="pill-badge pill-streak">🔥 0</span>
+        <span id="weak-badge" class="pill-badge pill-weak" hidden>À revoir : 0</span>
+      </div>
+      <button id="btn-stop" type="button" class="ctrl-btn ctrl-stop" aria-label="Arrêter la dictée" title="Arrêter sans compter ce mot">
+        ⏹
+      </button>
+    </section>
+
+    <!-- Floating Toast Feedback -->
+    <div id="feedback-toast" class="feedback-toast" role="status" aria-live="polite"></div>
+
+    <!-- Main Stage -->
+    <main class="stage">
+      <!-- Idle / Ready View -->
+      <section id="view-idle" class="panel-card idle-card">
+        <div class="mascot-badge" aria-hidden="true">🦉✏️</div>
+        <h1 id="idle-title" class="idle-title">Prêt pour la dictée ? ✏️</h1>
+        <p id="idle-desc" class="idle-desc"></p>
+
+        <!-- Quick 14-List Selector + Stars -->
+        <div class="lists-picker-box">
+          <div class="lists-picker-head">
+            <span id="idle-stars-label" class="lists-picker-title">⭐ 0 / 14 listes maîtrisées</span>
+            <div class="lists-quick-actions">
+              <button id="btn-lists-all" type="button" class="mini-link-btn">Toutes</button>
+              <button id="btn-lists-one" type="button" class="mini-link-btn">Liste 1</button>
+            </div>
+          </div>
+          <div id="idle-lists-grid" class="idle-lists-grid" aria-label="Choisir les listes 1 à 14"></div>
+        </div>
+
+        <p id="idle-meta" class="idle-meta"></p>
+        <button id="btn-start" type="button" class="btn-primary btn-3d">C’est parti !</button>
+      </section>
+
+      <!-- Flashcard Mode Active View -->
+      <section id="view-flashcard" class="active-stage" hidden>
+        <div id="flashcard" class="flashcard notebook-card">
+          <div class="card-top-meta">
+            <span id="card-list-badge" class="list-pill">Liste 1</span>
+            <span id="speaking-indicator" class="speaking-pill" hidden>🔊 Lecture…</span>
+          </div>
+
+          <div class="card-body">
+            <!-- Audio Controls -->
+            <div class="audio-controls">
+              <button id="btn-speak-repeat" type="button" class="btn-audio btn-audio-main btn-3d">
+                🔊 Répéter
+              </button>
+              <button id="btn-speak-slow" type="button" class="btn-audio btn-audio-slow btn-3d">
+                🐢 Lent
+              </button>
+              <button id="btn-speak-word" type="button" class="btn-audio btn-audio-word btn-3d">
+                💬 Mot seul
+              </button>
+            </div>
+
+            <!-- Masked Context Sentence Clue -->
+            <p id="card-sentence-clue" class="sentence-clue"></p>
+
+            <!-- Word Display or Reveal Trigger -->
+            <div id="word-reveal-box" class="word-reveal-box">
+              <button id="btn-reveal-word" type="button" class="btn-reveal btn-3d">
+                👀 Voir la correction
+              </button>
+              <div id="revealed-word" class="revealed-word" hidden aria-live="polite"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Big Red & Green Grading Buttons -->
+        <div id="action-buttons" class="action-buttons">
+          <button id="btn-wrong" type="button" class="btn-grade btn-red btn-3d">
+            <span class="grade-icon" aria-hidden="true">✗</span>
+            <span class="grade-label">Raté</span>
+          </button>
+          <button id="btn-correct" type="button" class="btn-grade btn-green btn-3d">
+            <span class="grade-icon" aria-hidden="true">✓</span>
+            <span class="grade-label">Juste !</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Batch Dictation View (Dictée sur papier) -->
+      <section id="view-batch-dictating" class="active-stage" hidden>
+        <div class="flashcard notebook-card">
+          <div class="card-top-meta">
+            <span id="batch-progress-pill" class="list-pill">Mot 1 / 10</span>
+            <span id="batch-speaking-indicator" class="speaking-pill" hidden>🔊 Lecture…</span>
+          </div>
+
+          <div class="card-body">
+            <div class="batch-notebook-hint">✍️ Écris le mot sur ton cahier !</div>
+            <div id="batch-word-number" class="batch-big-num">N° 1</div>
+
+            <div class="audio-controls">
+              <button id="btn-batch-repeat" type="button" class="btn-audio btn-audio-main btn-3d">
+                🔊 Répéter
+              </button>
+              <button id="btn-batch-slow" type="button" class="btn-audio btn-audio-slow btn-3d">
+                🐢 Lent
+              </button>
+              <button id="btn-batch-word-only" type="button" class="btn-audio btn-audio-word btn-3d">
+                💬 Mot seul
+              </button>
+            </div>
+
+            <p id="batch-sentence-clue" class="sentence-clue"></p>
+            <div id="batch-parent-peek" class="parent-peek-pill" hidden></div>
+          </div>
+        </div>
+
+        <div class="batch-nav-buttons">
+          <button id="btn-batch-prev" type="button" class="btn-nav btn-nav-prev btn-3d">
+            ← Précédent
+          </button>
+          <button id="btn-batch-next" type="button" class="btn-nav btn-nav-next btn-3d">
+            Mot suivant ➜
+          </button>
+        </div>
+      </section>
+
+      <!-- Batch Correction Sheet View -->
+      <section id="view-batch-review" class="panel-card review-card" hidden>
+        <div class="review-header">
+          <h2 class="review-title">📋 Feuille de correction</h2>
+          <p class="review-sub">Touche les mots ratés sur le cahier pour les passer en rouge, puis valide !</p>
+        </div>
+
+        <div id="batch-review-list" class="review-list"></div>
+
+        <div class="review-footer">
+          <span id="batch-review-counter" class="review-counter">10 / 10 justes</span>
+          <button id="btn-submit-review" type="button" class="btn-primary btn-3d">
+            ✅ Valider la dictée
+          </button>
+        </div>
+      </section>
+
+      <!-- Batch Result View -->
+      <section id="view-batch-done" class="panel-card result-card" hidden>
+        <div id="confetti-layer" class="confetti-layer" aria-hidden="true"></div>
+        <div id="result-emoji" class="result-emoji" aria-hidden="true">🏆</div>
+        <h2 id="result-title" class="result-title">Bravo !</h2>
+        <p id="result-subtitle" class="result-subtitle"></p>
+        <div id="result-missed-box" class="result-missed-box" hidden></div>
+        <div class="result-actions">
+          <button id="btn-replay-batch" type="button" class="btn-primary btn-3d">
+            🔄 Nouvelle dictée
+          </button>
+          <button id="btn-back-home" type="button" class="btn-secondary">
+            Retour à l’accueil
+          </button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="modal-settings" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="settings-heading">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="settings-heading">⚙️ Réglages</h2>
+        <button id="btn-close-settings" type="button" class="modal-close" aria-label="Fermer">✕</button>
+      </div>
+
+      <div class="modal-content">
+        <div class="setting-block install-block">
+          <button id="btn-toggle-install" type="button" class="btn-install-toggle" aria-expanded="false">
+            <span>📲 Installer l’application sur le téléphone</span>
+            <span class="install-arrow" aria-hidden="true">▾</span>
+          </button>
+
+          <div id="install-guide" class="install-guide" hidden>
+            <div id="install-already-badge" class="install-status-badge" hidden>
+              ✅ Application déjà installée sur cet appareil !
+            </div>
+
+            <div class="install-tabs" role="tablist" aria-label="Choisir l’appareil">
+              <button id="install-tab-ios" type="button" role="tab" aria-selected="true" class="install-tab active">
+                🍎 iPhone (Safari)
+              </button>
+              <button id="install-tab-android" type="button" role="tab" aria-selected="false" class="install-tab">
+                🤖 Android (Chrome)
+              </button>
+            </div>
+
+            <ol id="install-steps-ios" class="install-steps">
+              <li>Ouvre cette page dans <strong>Safari</strong>.</li>
+              <li>Appuie sur le bouton <strong>Partager</strong> (carré avec flèche <strong>⬆</strong> en bas, ou <strong>•••</strong> puis <strong>Partager</strong>).</li>
+              <li>Fais défiler et appuie sur <strong>Sur l’écran d’accueil</strong>.</li>
+              <li>Vérifie que <strong>Ouvrir en tant qu’app web</strong> est activé, puis appuie sur <strong>Ajouter</strong>.</li>
+            </ol>
+
+            <div id="install-steps-android" hidden>
+              <button id="btn-native-install" type="button" class="btn-native-install" hidden>
+                📲 Installer en 1 clic
+              </button>
+              <ol class="install-steps">
+                <li>Ouvre cette page dans <strong>Chrome</strong>.</li>
+                <li>Appuie sur le menu <strong>⋮</strong> en haut à droite.</li>
+                <li>Choisis <strong>Ajouter à l’écran d’accueil</strong> (ou <strong>Installer l’application</strong>).</li>
+                <li>Confirme en appuyant sur <strong>Installer</strong>.</li>
+              </ol>
+            </div>
+          </div>
+        </div>
+
+        <div class="setting-block">
+          <div class="setting-row">
+            <label for="setting-rate-slider" class="setting-label">🗣️ Vitesse de la voix</label>
+            <span id="setting-rate-value" class="setting-value">0,9×</span>
+          </div>
+          <div class="stepper-row">
+            <button id="btn-rate-minus" type="button" class="stepper-btn" aria-label="Plus lent">🐢</button>
+            <input id="setting-rate-slider" type="range" min="0.55" max="1.2" step="0.05" value="0.92">
+            <button id="btn-rate-plus" type="button" class="stepper-btn" aria-label="Plus rapide">🐇</button>
+          </div>
+        </div>
+
+        <div class="setting-block">
+          <label class="toggle-row">
+            <span class="setting-label">💬 Lire la phrase d’exemple</span>
+            <input id="setting-sentence-toggle" type="checkbox" checked>
+            <span class="toggle-switch" aria-hidden="true"></span>
+          </label>
+          <p class="setting-help">Aide à distinguer les homophones (ex. près / prêt, sans / sang, fois / foie).</p>
+        </div>
+
+        <div class="setting-block">
+          <label class="toggle-row">
+            <span class="setting-label">🔊 Sons rigolos</span>
+            <input id="setting-sound-toggle" type="checkbox" checked>
+            <span class="toggle-switch" aria-hidden="true"></span>
+          </label>
+        </div>
+
+        <details id="settings-parent-zone" class="parent-zone">
+          <summary class="parent-zone-summary">··· Zone parent</summary>
+          <div class="parent-zone-body">
+            <button id="btn-reset-progress" type="button" class="btn-danger-outline">
+              🗑 Réinitialiser les statistiques
+            </button>
+            <div id="build-footer" class="build-footer" data-build-ts="__BUILD_TIMESTAMP__">__BUILD_LABEL__</div>
+          </div>
+        </details>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stats & Lists Reference Modal -->
+  <div id="modal-stats" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="stats-heading">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="stats-heading">📊 Bilan de Jojo</h2>
+        <button id="btn-close-stats" type="button" class="modal-close" aria-label="Fermer">✕</button>
+      </div>
+
+      <div class="modal-content">
+        <div id="stats-summary" class="stats-row"></div>
+
+        <div class="setting-block">
+          <h3 class="sub-heading">🎯 Mots à réviser en priorité</h3>
+          <div id="stats-weak-list" class="weak-list"></div>
+        </div>
+
+        <div class="setting-block">
+          <h3 class="sub-heading">⭐ Progression des 14 listes</h3>
+          <div id="stats-lists-accordion" class="lists-accordion"></div>
+        </div>
+
+        <details id="stats-parent-zone" class="parent-zone">
+          <summary class="parent-zone-summary">··· Zone parent</summary>
+          <div class="parent-zone-body">
+            <button id="btn-stats-reset-progress" type="button" class="btn-danger-outline">
+              🗑 Réinitialiser les statistiques
+            </button>
+          </div>
+        </details>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

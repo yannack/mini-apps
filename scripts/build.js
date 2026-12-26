@@ -29,6 +29,15 @@ const APP_MODULE_ORDERS = {
     'storage.js',
     'feedback.js',
     'app.js'
+  ],
+  'jojo-dictee': [
+    'words.js',
+    'deck.js',
+    'session.js',
+    'storage.js',
+    'speech.js',
+    'feedback.js',
+    'app.js'
   ]
 };
 
