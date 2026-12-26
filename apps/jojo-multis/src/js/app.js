@@ -41,6 +41,7 @@ function initApp() {
   let toastTimeout = null;
   let resetConfirmArmed = false;
   let lastRenderedCardKey = null;
+  let pendingUpdateReload = false;
   let deferredInstallPrompt = null;
   const isIosDevice = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -152,6 +153,10 @@ function initApp() {
   }
 
   function buildNewSession() {
+    if (pendingUpdateReload) {
+      window.location.reload();
+      return;
+    }
     stopLoop();
     session = createSession({
       mode,
@@ -667,6 +672,10 @@ function initApp() {
   });
 
   el.startBtn.addEventListener('click', () => {
+    if (pendingUpdateReload) {
+      window.location.reload();
+      return;
+    }
     unlockAudio();
     const now = Date.now();
     session.start(now);
@@ -728,6 +737,10 @@ function initApp() {
   });
 
   el.replayBtn.addEventListener('click', () => {
+    if (pendingUpdateReload) {
+      window.location.reload();
+      return;
+    }
     clearConfetti();
     const now = Date.now();
     session.start(now);
@@ -816,13 +829,67 @@ function initApp() {
     }
   });
 
-  // Register scoped Service Worker for offline PWA support
-  if ('serviceWorker' in navigator) {
+  function renderBuildFooter() {
+    const footer = document.getElementById('build-footer');
+    if (!footer) return;
+    const iso = footer.dataset.buildTs || '';
+    if (!iso || iso.includes('__BUILD_')) {
+      footer.textContent = 'dev build';
+      return;
+    }
+    const dt = new Date(iso);
+    if (!Number.isNaN(dt.getTime())) {
+      footer.textContent = `Version du ${dt.toLocaleString('fr-FR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      })}`;
+    }
+  }
+
+  function registerOfflinePwa() {
+    if (navigator.storage?.persist) {
+      navigator.storage.persist().catch(() => {});
+    }
+    if (!('serviceWorker' in navigator)) return;
+
+    if (location.protocol !== 'https:' && location.hostname !== 'localhost') return;
+
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let refreshing = false;
+
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || refreshing) return;
+      const snap = session ? session.snapshot(Date.now()) : null;
+      if (snap && snap.status === 'active') {
+        pendingUpdateReload = true;
+        showToast('Mise à jour prête ! 🔄', 'good');
+        return;
+      }
+      refreshing = true;
+      window.location.reload();
+    });
+
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+      navigator.serviceWorker
+        .register('./sw.js', { scope: './', updateViaCache: 'none' })
+        .then((reg) => {
+          const checkUpdate = () => reg.update().catch(() => {});
+          document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+              checkUpdate();
+            }
+          });
+          window.addEventListener('online', checkUpdate);
+        })
+        .catch(() => {});
     });
   }
 
+  renderBuildFooter();
+  registerOfflinePwa();
   buildNewSession();
 }
 

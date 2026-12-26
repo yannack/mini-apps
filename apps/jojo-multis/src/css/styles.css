@@ -1081,6 +1081,16 @@ button:focus-visible {
 
 .parent-zone-body {
   padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.build-footer {
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #94a3b8;
 }
 
 .btn-danger-outline {

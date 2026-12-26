@@ -77,6 +77,12 @@ function buildApp(slug) {
   execFileSync(process.execPath, ['--check', tmpCheckFile], { stdio: 'inherit' });
   fs.unlinkSync(tmpCheckFile);
 
+  const buildIso = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const buildLabel = `build ${buildIso.slice(0, 16).replace('T', ' ')} UTC`;
+
+  html = html.replaceAll('__BUILD_TIMESTAMP__', buildIso);
+  html = html.replaceAll('__BUILD_LABEL__', buildLabel);
+
   html = html.replace(
     '<link rel="stylesheet" href="css/styles.css">',
     () => `<style>\n${css}\n</style>`
