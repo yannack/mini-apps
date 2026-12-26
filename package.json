@@ -1,0 +1,11 @@
+{
+  "name": "mini-apps",
+  "version": "1.0.0",
+  "description": "Collection of lightweight standalone offline-first PWAs hosted at mini-apps.brehon.fr.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test apps/*/tests/*.test.js",
+    "build": "node scripts/build.js"
+  },
+  "license": "AGPL-3.0-or-later"
+}

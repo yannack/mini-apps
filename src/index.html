@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#1e1b4b">
+  <title>Mini Apps — brehon.fr</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --ink: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      font-family: ui-rounded, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      background: radial-gradient(circle at top, #1e1b4b 0%, var(--bg) 65%);
+      color: var(--ink);
+      padding: 40px 20px;
+    }
+    main {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+    header {
+      margin-bottom: 28px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 2rem;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+    }
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 1rem;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 16px;
+    }
+    .app-card {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 20px;
+      border-radius: 22px;
+      background: linear-gradient(155deg, rgba(79, 70, 229, 0.25), rgba(14, 165, 233, 0.16));
+      border: 2px solid rgba(255, 255, 255, 0.14);
+      color: inherit;
+      text-decoration: none;
+      transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .app-card:hover {
+      transform: translateY(-3px);
+      border-color: #facc15;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.35);
+    }
+    .app-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .app-icon {
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      flex-shrink: 0;
+    }
+    .app-name {
+      margin: 0;
+      font-size: 1.2rem;
+      font-weight: 900;
+    }
+    .app-tag {
+      display: inline-block;
+      margin-top: 2px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(250, 204, 21, 0.2);
+      color: #fde047;
+      font-size: 0.72rem;
+      font-weight: 800;
+    }
+    .app-desc {
+      margin: 0;
+      font-size: 0.92rem;
+      line-height: 1.45;
+      color: #cbd5e1;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>✨ Mini Apps</h1>
+      <p class="subtitle">Petites applications web installables (PWA) hors ligne sur <code>mini-apps.brehon.fr</code>.</p>
+    </header>
+    <section class="grid">
+      <a class="app-card" href="./jojo-multis/">
+        <div class="app-head">
+          <img class="app-icon" src="./jojo-multis/icons/icon.svg" alt="Jojo Multis">
+          <div>
+            <h2 class="app-name">Jojo Multis</h2>
+            <span class="app-tag">PWA · Maths · FR</span>
+          </div>
+        </div>
+        <p class="app-desc">
+          Cartes de révision des tables de multiplication (2 à 10) avec répétition adaptative, chrono configurable et défi 1 minute sans faute.
+        </p>
+      </a>
+    </section>
+  </main>
+</body>
+</html>
